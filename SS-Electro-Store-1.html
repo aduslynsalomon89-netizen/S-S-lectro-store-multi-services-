@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="fr-HT">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>S&amp;S Électro Store</title>
+<link rel="icon" href="data:,">
+<!-- Fè l louvri tankou yon app, san bawo navigatè a -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="S&amp;S Électro">
+<meta name="theme-color" content="#17151C">
+<style>
+  html, body { margin: 0; padding: 0; background: #17151C; }
+  * { box-sizing: border-box; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: #3A3646; border-radius: 4px; }
+  select { -webkit-appearance: none; appearance: none; }
+  button { cursor: pointer; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useCallback } = React;
+
+// ---------- Design tokens ----------
+const COLORS = {
+  bg: "#17151C",
+  panel: "#211E29",
+  panelRaised: "#2A2733",
+  border: "#3A3646",
+  borderSoft: "#2E2A38",
+  textPrimary: "#F2EFEA",
+  textSecondary: "#A9A3B5",
+  textFaint: "#726C81",
+  electric: "#F2B705",
+  clothing: "#E0447B",
+  natcash: "#34A853",
+  cta: "#6C8EF5",
+  danger: "#E85D5D",
+};
+
+const DEPARTMENTS = {
+  electric: { label: "Akseswa Elektrik", color: COLORS.electric, icon: "⚡" },
+  clothing: { label: "Vètman & Bijou", color: COLORS.clothing, icon: "👕" },
+  natcash: { label: "Sèvis NatCash", color: COLORS.natcash, icon: "📱" },
+};
+
+const STORAGE_KEY = "ss-electro-data-v1";
+
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+
+function money(n) {
+  const v = Number(n) || 0;
+  return `${v.toLocaleString("fr-HT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} G`;
+}
+
+// ---------- Root ----------
+function App() {
+  const [view, setView] = useState("dashboard");
+  const [products, setProducts] = useState([]);
+  const [clients, setClients] = useState([]);
+  const [invoices, setInvoices] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const data = JSON.parse(raw);
+        setProducts(data.products || []);
+        setClients(data.clients || []);
+        setInvoices(data.invoices || []);
+      }
+    } catch (e) {}
+    setLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ products, clients, invoices }));
+    } catch (e) {}
+  }, [products, clients, invoices, loaded]);
+
+  const addProduct = useCallback((p) => {
+    setProducts((prev) => [...prev, { ...p, id: uid() }]);
+  }, []);
+  const removeProduct = useCallback((id) => {
+    setProducts((prev) => prev.filter((p) => p.id !== id));
+  }, []);
+  const adjustStock = useCallback((id, delta) => {
+    setProducts((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, stock: Math.max(0, (Number(p.stock) || 0) + delta) } : p))
+    );
+  }, []);
+
+  const addClient = useCallback((c) => {
+    const client = { ...c, id: uid() };
+    setClients((prev) => [...prev, client]);
+    return client;
+  }, []);
+  const removeClient = useCallback((id) => {
+    setClients((prev) => prev.filter((c) => c.id !== id));
+  }, []);
+
+  const addInvoice = useCallback(
+    (inv) => {
+      const invoice = { ...inv, id: uid(), number: invoices.length + 1, date: new Date().toISOString() };
+      setInvoices((prev) => [invoice, ...prev]);
+      inv.items.forEach((item) => {
+        if (item.productId) adjustStock(item.productId, -item.qty);
+      });
+      return invoice;
+    },
+    [invoices.length, adjustStock]
+  );
+  const removeInvoice = useCallback((id) => {
+    setInvoices((prev) => prev.filter((i) => i.id !== id));
+  }, []);
+
+  const nav = [
+    { id: "dashboard", label: "Tablo Bòd", icon: "📊" },
+    { id: "clients", label: "Kliyan", icon: "👥" },
+    { id: "products", label: "Envantè", icon: "📦" },
+    { id: "invoices", label: "Fakti", icon: "🧾" },
+  ];
+
+  return (
+    <div
+      style={{
+        width: "100%",
+        minHeight: "100vh",
+        display: "flex",
+        flexDirection: window.innerWidth < 768 ? "column" : "row",
+        background: COLORS.bg,
+        color: COLORS.textPrimary,
+        fontFamily: "ui-sans-serif, system-ui, sans-serif",
+      }}
+    >
+      <aside
+        style={{
+          width: window.innerWidth < 768 ? "100%" : 240,
+          flexShrink: 0,
+          display: "flex",
+          flexDirection: window.innerWidth < 768 ? "row" : "column",
+          borderBottom: window.innerWidth < 768 ? `1px solid ${COLORS.border}` : "none",
+          borderRight: window.innerWidth < 768 ? "none" : `1px solid ${COLORS.border}`,
+          background: COLORS.panel,
+          overflowX: window.innerWidth < 768 ? "auto" : "visible",
+        }}
+      >
+        {window.innerWidth >= 768 && (
+          <div style={{ padding: "24px 20px 16px" }}>
+            <div style={{ fontFamily: "Georgia, serif", fontSize: 20, fontWeight: "bold" }}>S&amp;S Électro</div>
+            <div style={{ fontSize: 12, marginTop: 4, color: COLORS.textSecondary }}>Store Multi Services</div>
+          </div>
+        )}
+        <nav style={{ display: "flex", flexDirection: window.innerWidth < 768 ? "row" : "column", flex: 1 }}>
+          {nav.map((n) => {
+            const active = view === n.id;
+            return (
+              <button
+                key={n.id}
+                onClick={() => setView(n.id)}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: "12px 20px",
+                  fontSize: 14,
+                  flexShrink: 0,
+                  border: "none",
+                  background: active ? COLORS.panelRaised : "transparent",
+                  color: active ? COLORS.textPrimary : COLORS.textSecondary,
+                  borderLeft: window.innerWidth < 768 ? "none" : active ? `3px solid ${COLORS.cta}` : "3px solid transparent",
+                  borderBottom: window.innerWidth < 768 ? (active ? `3px solid ${COLORS.cta}` : "3px solid transparent") : "none",
+                }}
+              >
+                <span>{n.icon}</span>
+                <span>{n.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+
+      <main style={{ flex: 1, padding: window.innerWidth < 768 ? 16 : 32, maxWidth: 1100 }}>
+        {view === "dashboard" && <Dashboard products={products} clients={clients} invoices={invoices} setView={setView} />}
+        {view === "clients" && <ClientsView clients={clients} invoices={invoices} addClient={addClient} removeClient={removeClient} />}
+        {view === "products" && <ProductsView products={products} addProduct={addProduct} removeProduct={removeProduct} adjustStock={adjustStock} />}
+        {view === "invoices" && (
+          <InvoicesView invoices={invoices} clients={clients} products={products} addClient={addClient} addInvoice={addInvoice} removeInvoice={removeInvoice} />
+        )}
+      </main>
+    </div>
+  );
+}
+
+// ---------- Shared bits ----------
+function SectionTitle({ children, sub }) {
+  return (
+    <div style={{ marginBottom: 24 }}>
+      <h1 style={{ fontFamily: "Georgia, serif", fontSize: 24, fontWeight: "bold", margin: 0 }}>{children}</h1>
+      {sub && <p style={{ fontSize: 14, marginTop: 4, color: COLORS.textSecondary }}>{sub}</p>}
+    </div>
+  );
+}
+
+function Card({ children, accent, style }) {
+  return (
+    <div
+      style={{
+        borderRadius: 6,
+        padding: 16,
+        background: COLORS.panel,
+        border: `1px solid ${COLORS.borderSoft}`,
+        borderLeft: accent ? `4px solid ${accent}` : `1px solid ${COLORS.borderSoft}`,
+        ...style,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Button({ children, onClick, variant = "primary", type = "button" }) {
+  const styles = {
+    primary: { background: COLORS.cta, color: "#0F0E13", border: "none" },
+    ghost: { background: "transparent", color: COLORS.textSecondary, border: `1px solid ${COLORS.border}` },
+    danger: { background: "transparent", color: COLORS.danger, border: `1px solid ${COLORS.danger}55` },
+  };
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 8,
+        borderRadius: 6,
+        fontWeight: 500,
+        fontSize: 14,
+        padding: "8px 16px",
+        ...styles[variant],
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Field({ label, children }) {
+  return (
+    <label style={{ display: "block", fontSize: 14 }}>
+      <span style={{ display: "block", marginBottom: 4, color: COLORS.textSecondary }}>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+const inputStyle = {
+  width: "100%",
+  background: COLORS.panelRaised,
+  border: `1px solid ${COLORS.border}`,
+  borderRadius: 6,
+  padding: "8px 10px",
+  color: COLORS.textPrimary,
+  outline: "none",
+  fontSize: 14,
+};
+
+function Input(props) {
+  return <input {...props} style={{ ...inputStyle, ...(props.style || {}) }} />;
+}
+function Select(props) {
+  return <select {...props} style={{ ...inputStyle, ...(props.style || {}) }} />;
+}
+
+function Empty({ text }) {
+  return (
+    <div style={{ textAlign: "center", padding: "48px 0", borderRadius: 6, border: `1px dashed ${COLORS.border}`, color: COLORS.textFaint }}>
+      <p style={{ fontSize: 14 }}>{text}</p>
+    </div>
+  );
+}
+
+// ---------- Dashboard ----------
+function Dashboard({ products, clients, invoices, setView }) {
+  const totalSales = invoices.reduce((s, i) => s + (Number(i.total) || 0), 0);
+  const lowStock = products.filter((p) => Number(p.stock) <= 3);
+  const byDept = Object.keys(DEPARTMENTS).map((key) => ({
+    key,
+    ...DEPARTMENTS[key],
+    count: products.filter((p) => p.department === key).length,
+  }));
+
+  const gridCols = window.innerWidth < 768 ? "1fr 1fr" : "repeat(4, 1fr)";
+
+  return (
+    <div>
+      <SectionTitle sub="Yon kout je sou biznis ou">Tablo Bòd</SectionTitle>
+      <div style={{ display: "grid", gridTemplateColumns: gridCols, gap: 12, marginBottom: 24 }}>
+        <Stat label="Kliyan" value={clients.length} />
+        <Stat label="Pwodwi nan estòk" value={products.length} />
+        <Stat label="Fakti fèt" value={invoices.length} />
+        <Stat label="Total vann" value={money(totalSales)} />
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: window.innerWidth < 768 ? "1fr" : "repeat(3, 1fr)", gap: 12, marginBottom: 24 }}>
+        {byDept.map((d) => (
+          <Card key={d.key} accent={d.color}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <div>
+                <div style={{ fontSize: 14, color: COLORS.textSecondary }}>{d.label}</div>
+                <div style={{ fontSize: 24, fontWeight: "bold", marginTop: 4 }}>{d.count}</div>
+                <div style={{ fontSize: 12, marginTop: 2, color: COLORS.textFaint }}>atik nan katalòg</div>
+              </div>
+              <span style={{ fontSize: 22 }}>{d.icon}</span>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: window.innerWidth < 768 ? "1fr" : "1fr 1fr", gap: 16 }}>
+        <Card>
+          <h3 style={{ fontSize: 14, fontWeight: 600, marginTop: 0, marginBottom: 12 }}>Estòk ki ba (≤ 3)</h3>
+          {lowStock.length === 0 ? (
+            <p style={{ fontSize: 14, color: COLORS.textFaint }}>Pa gen atik ak estòk ba kounye a.</p>
+          ) : (
+            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+              {lowStock.slice(0, 5).map((p) => (
+                <li key={p.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
+                  <span>{p.name}</span>
+                  <span style={{ color: COLORS.danger }}>{p.stock} rete</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12 }}>
+            <h3 style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>Dènye fakti</h3>
+            <button onClick={() => setView("invoices")} style={{ background: "none", border: "none", fontSize: 12, color: COLORS.cta }}>
+              Wè tout ›
+            </button>
+          </div>
+          {invoices.length === 0 ? (
+            <p style={{ fontSize: 14, color: COLORS.textFaint }}>Ou poko fè okenn fakti.</p>
+          ) : (
+            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+              {invoices.slice(0, 5).map((inv) => (
+                <li key={inv.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
+                  <span>#{inv.number} — {inv.clientName}</span>
+                  <span style={{ fontWeight: 500 }}>{money(inv.total)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value }) {
+  return (
+    <Card>
+      <div style={{ fontSize: 12, color: COLORS.textSecondary }}>{label}</div>
+      <div style={{ fontSize: 20, fontWeight: "bold", marginTop: 4, fontFamily: "Georgia, serif" }}>{value}</div>
+    </Card>
+  );
+}
+
+// ---------- Clients ----------
+function ClientsView({ clients, invoices, addClient, removeClient }) {
+  const [showForm, setShowForm] = useState(false);
+  const [query, setQuery] = useState("");
+  const [form, setForm] = useState({ name: "", phone: "", address: "" });
+  const [selected, setSelected] = useState(null);
+
+  const filtered = clients.filter((c) => c.name.toLowerCase().includes(query.toLowerCase()));
+
+  function submit(e) {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    addClient(form);
+    setForm({ name: "", phone: "", address: "" });
+    setShowForm(false);
+  }
+
+  const clientInvoices = selected ? invoices.filter((i) => i.clientId === selected.id) : [];
+  const clientTotal = clientInvoices.reduce((s, i) => s + (Number(i.total) || 0), 0);
+
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 24 }}>
+        <SectionTitle sub="Lis kliyan ou yo ak istorik fakti yo">Kliyan</SectionTitle>
+        <Button onClick={() => setShowForm((s) => !s)}>+ Nouvo kliyan</Button>
+      </div>
+
+      {showForm && (
+        <Card style={{ marginBottom: 20 }}>
+          <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: window.innerWidth < 768 ? "1fr" : "repeat(3, 1fr)", gap: 12 }}>
+            <Field label="Non">
+              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Non kliyan" required />
+            </Field>
+            <Field label="Telefòn">
+              <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Nimewo telefòn" />
+            </Field>
+            <Field label="Adrès">
+              <Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="Adrès (opsyonèl)" />
+            </Field>
+            <div style={{ gridColumn: "1 / -1", display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button variant="ghost" onClick={() => setShowForm(false)}>Anile</Button>
+              <Button type="submit">Anrejistre kliyan</Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      <div style={{ marginBottom: 16, maxWidth: 320 }}>
+        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="🔍 Chèche yon kliyan…" />
+      </div>
+
+      {filtered.length === 0 ? (
+        <Empty text="Pa gen kliyan ki anrejistre." />
+      ) : (
+        <div style={{ display: "grid", gridTemplateColumns: window.innerWidth < 768 ? "1fr" : "1fr 1fr", gap: 12 }}>
+          {filtered.map((c) => (
+            <Card key={c.id}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                <div style={{ cursor: "pointer" }} onClick={() => setSelected(c)}>
+                  <div style={{ fontWeight: 500 }}>{c.name}</div>
+                  {c.phone && <div style={{ fontSize: 14, marginTop: 2, color: COLORS.textSecondary }}>{c.phone}</div>}
+                  {c.address && <div style={{ fontSize: 12, marginTop: 2, color: COLORS.textFaint }}>{c.address}</div>}
+                </div>
+                <button onClick={() => removeClient(c.id)} style={{ background: "none", border: "none", color: COLORS.textFaint }}>🗑</button>
+              </div>
+              <button onClick={() => setSelected(c)} style={{ background: "none", border: "none", fontSize: 12, marginTop: 12, color: COLORS.cta, padding: 0 }}>
+                Wè istorik ›
+              </button>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {selected && (
+        <Modal onClose={() => setSelected(null)} title={selected.name}>
+          <div style={{ fontSize: 14, marginBottom: 16, color: COLORS.textSecondary }}>
+            {selected.phone} {selected.address ? `· ${selected.address}` : ""}
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 12, paddingBottom: 12, borderBottom: `1px solid ${COLORS.border}` }}>
+            <span>Total achte</span>
+            <span style={{ fontWeight: 600 }}>{money(clientTotal)}</span>
+          </div>
+          {clientInvoices.length === 0 ? (
+            <p style={{ fontSize: 14, color: COLORS.textFaint }}>Pa gen fakti pou kliyan sa a.</p>
+          ) : (
+            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+              {clientInvoices.map((inv) => (
+                <li key={inv.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
+                  <span>#{inv.number} — {new Date(inv.date).toLocaleDateString("fr-HT")}</span>
+                  <span>{money(inv.total)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+// ---------- Products ----------
+function ProductsView({ products, addProduct, removeProduct, adjustStock }) {
+  const [tab, setTab] = useState("electric");
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({ name: "", price: "", stock: "", department: "electric" });
+
+  function submit(e) {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    addProduct({ ...form, price: Number(form.price) || 0, stock: Number(form.stock) || 0 });
+    setForm({ name: "", price: "", stock: "", department: tab });
+    setShowForm(false);
+  }
+
+  const list = products.filter((p) => p.department === tab);
+
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 24 }}>
+        <SectionTitle sub="Katalòg pwodwi ak sèvis pa depatman">Envantè</SectionTitle>
+        <Button onClick={() => { setForm((f) => ({ ...f, department: tab })); setShowForm((s) => !s); }}>+ Ajoute atik</Button>
+      </div>
+
+      <div style={{ display: "flex", gap: 8, marginBottom: 20, flexWrap: "wrap" }}>
+        {Object.entries(DEPARTMENTS).map(([key, d]) => {
+          const active = tab === key;
+          return (
+            <button
+              key={key}
+              onClick={() => setTab(key)}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "8px 12px",
+                borderRadius: 6,
+                fontSize: 14,
+                background: active ? COLORS.panelRaised : "transparent",
+                border: `1px solid ${active ? d.color : COLORS.border}`,
+                color: active ? COLORS.textPrimary : COLORS.textSecondary,
+              }}
+            >
+              <span>{d.icon}</span>
+              {d.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {showForm && (
+        <Card accent={DEPARTMENTS[tab].color} style={{ marginBottom: 20 }}>
+          <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: window.innerWidth < 768 ? "1fr" : "repeat(4, 1fr)", gap: 12 }}>
+            <Field label="Non atik / sèvis">
+              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+            </Field>
+            <Field label="Pri (G)">
+              <Input type="number" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required />
+            </Field>
+            <Field label="Kantite an stòk">
+              <Input type="number" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} />
+            </Field>
+            <Field label="Depatman">
+              <Select value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })}>
+                {Object.entries(DEPARTMENTS).map(([key, d]) => (
+                  <option key={key} value={key}>{d.label}</option>
+                ))}
+              </Select>
+            </Field>
+            <div style={{ gridColumn: "1 / -1", display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button variant="ghost" onClick={() => setShowForm(false)}>Anile</Button>
+              <Button type="submit">Anrejistre atik</Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      {list.length === 0 ? (
+        <Empty text={`Pa gen atik nan "${DEPARTMENTS[tab].label}" ankò.`} />
+      ) : (
+        <div style={{ overflowX: "auto", borderRadius: 6, border: `1px solid ${COLORS.borderSoft}` }}>
+          <table style={{ width: "100%", fontSize: 14, borderCollapse: "collapse" }}>
+            <thead>
+              <tr style={{ background: COLORS.panelRaised, color: COLORS.textSecondary }}>
+                <th style={{ textAlign: "left", padding: "8px 16px", fontWeight: 500 }}>Atik</th>
+                <th style={{ textAlign: "right", padding: "8px 16px", fontWeight: 500 }}>Pri</th>
+                <th style={{ textAlign: "right", padding: "8px 16px", fontWeight: 500 }}>Estòk</th>
+                <th style={{ padding: "8px 16px" }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((p) => (
+                <tr key={p.id} style={{ borderTop: `1px solid ${COLORS.borderSoft}` }}>
+                  <td style={{ padding: "10px 16px" }}>{p.name}</td>
+                  <td style={{ padding: "10px 16px", textAlign: "right" }}>{money(p.price)}</td>
+                  <td style={{ padding: "10px 16px", textAlign: "right", color: Number(p.stock) <= 3 ? COLORS.danger : COLORS.textPrimary }}>
+                    {p.stock}
+                  </td>
+                  <td style={{ padding: "10px 16px" }}>
+                    <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 4 }}>
+                      <button onClick={() => adjustStock(p.id, -1)} style={{ padding: "2px 8px", borderRadius: 4, border: `1px solid ${COLORS.border}`, background: "none", color: COLORS.textPrimary }}>−</button>
+                      <button onClick={() => adjustStock(p.id, 1)} style={{ padding: "2px 8px", borderRadius: 4, border: `1px solid ${COLORS.border}`, background: "none", color: COLORS.textPrimary }}>+</button>
+                      <button onClick={() => removeProduct(p.id)} style={{ background: "none", border: "none", color: COLORS.textFaint, marginLeft: 6 }}>🗑</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- Invoices ----------
+function InvoicesView({ invoices, clients, products, addClient, addInvoice, removeInvoice }) {
+  const [showForm, setShowForm] = useState(false);
+  const [viewingInvoice, setViewingInvoice] = useState(null);
+
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 24 }}>
+        <SectionTitle sub="Kreye fakti epi kalkile pri otomatikman">Fakti</SectionTitle>
+        <Button onClick={() => setShowForm(true)}>+ Nouvo fakti</Button>
+      </div>
+
+      {invoices.length === 0 ? (
+        <Empty text="Ou poko kreye okenn fakti." />
+      ) : (
+        <div style={{ overflowX: "auto", borderRadius: 6, border: `1px solid ${COLORS.borderSoft}` }}>
+          <table style={{ width: "100%", fontSize: 14, borderCollapse: "collapse" }}>
+            <thead>
+              <tr style={{ background: COLORS.panelRaised, color: COLORS.textSecondary }}>
+                <th style={{ textAlign: "left", padding: "8px 16px", fontWeight: 500 }}>#</th>
+                <th style={{ textAlign: "left", padding: "8px 16px", fontWeight: 500 }}>Kliyan</th>
+                <th style={{ textAlign: "left", padding: "8px 16px", fontWeight: 500 }}>Dat</th>
+                <th style={{ textAlign: "right", padding: "8px 16px", fontWeight: 500 }}>Total</th>
+                <th style={{ padding: "8px 16px" }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {invoices.map((inv) => (
+                <tr key={inv.id} style={{ borderTop: `1px solid ${COLORS.borderSoft}` }}>
+                  <td style={{ padding: "10px 16px" }}>{inv.number}</td>
+                  <td style={{ padding: "10px 16px" }}>{inv.clientName}</td>
+                  <td style={{ padding: "10px 16px", color: COLORS.textSecondary }}>{new Date(inv.date).toLocaleDateString("fr-HT")}</td>
+                  <td style={{ padding: "10px 16px", textAlign: "right", fontWeight: 500 }}>{money(inv.total)}</td>
+                  <td style={{ padding: "10px 16px" }}>
+                    <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12 }}>
+                      <button onClick={() => setViewingInvoice(inv)} style={{ background: "none", border: "none", fontSize: 12, color: COLORS.cta }}>🖨 Wè</button>
+                      <button onClick={() => removeInvoice(inv.id)} style={{ background: "none", border: "none", color: COLORS.textFaint }}>🗑</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {showForm && (
+        <NewInvoiceModal
+          clients={clients}
+          products={products}
+          addClient={addClient}
+          onClose={() => setShowForm(false)}
+          onSave={(inv) => { addInvoice(inv); setShowForm(false); }}
+        />
+      )}
+
+      {viewingInvoice && <InvoiceReceipt invoice={viewingInvoice} onClose={() => setViewingInvoice(null)} />}
+    </div>
+  );
+}
+
+function NewInvoiceModal({ clients, products, addClient, onClose, onSave }) {
+  const [clientId, setClientId] = useState("");
+  const [newClientName, setNewClientName] = useState("");
+  const [items, setItems] = useState([{ id: uid(), productId: "", description: "", qty: 1, price: 0 }]);
+  const [discountPct, setDiscountPct] = useState(0);
+
+  function updateItem(id, patch) {
+    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+  }
+  function pickProduct(id, productId) {
+    const prod = products.find((p) => p.id === productId);
+    updateItem(id, { productId, description: prod ? prod.name : "", price: prod ? prod.price : 0 });
+  }
+  function addLine() {
+    setItems((prev) => [...prev, { id: uid(), productId: "", description: "", qty: 1, price: 0 }]);
+  }
+  function removeLine(id) {
+    setItems((prev) => prev.filter((it) => it.id !== id));
+  }
+
+  const subtotal = items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
+  const discountAmt = subtotal * ((Number(discountPct) || 0) / 100);
+  const total = subtotal - discountAmt;
+
+  function handleSave(e) {
+    e.preventDefault();
+    let client = clients.find((c) => c.id === clientId);
+    if (!client && newClientName.trim()) {
+      client = addClient({ name: newClientName.trim(), phone: "", address: "" });
+    }
+    if (!client) return;
+    const cleanItems = items.filter((it) => it.description.trim());
+    if (cleanItems.length === 0) return;
+    onSave({
+      clientId: client.id,
+      clientName: client.name,
+      items: cleanItems.map((it) => ({ productId: it.productId || null, description: it.description, qty: Number(it.qty) || 0, price: Number(it.price) || 0 })),
+      subtotal,
+      discountPct: Number(discountPct) || 0,
+      total,
+    });
+  }
+
+  return (
+    <Modal onClose={onClose} title="Nouvo fakti" wide>
+      <form onSubmit={handleSave} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: window.innerWidth < 768 ? "1fr" : "1fr 1fr", gap: 12 }}>
+          <Field label="Kliyan egzistan">
+            <Select value={clientId} onChange={(e) => { setClientId(e.target.value); if (e.target.value) setNewClientName(""); }}>
+              <option value="">— Chwazi yon kliyan —</option>
+              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+          </Field>
+          <Field label="Oswa nouvo kliyan">
+            <Input value={newClientName} onChange={(e) => { setNewClientName(e.target.value); if (e.target.value) setClientId(""); }} placeholder="Non nouvo kliyan" />
+          </Field>
+        </div>
+
+        <div>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+            <span style={{ fontSize: 14, color: COLORS.textSecondary }}>Atik / sèvis</span>
+            <button type="button" onClick={addLine} style={{ background: "none", border: "none", fontSize: 12, color: COLORS.cta }}>+ Ajoute liy</button>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {items.map((it) => (
+              <div key={it.id} style={{ display: "grid", gridTemplateColumns: window.innerWidth < 768 ? "1fr 1fr" : "1.4fr 1.6fr 70px 100px 24px", gap: 8, alignItems: "center" }}>
+                <Select value={it.productId} onChange={(e) => pickProduct(it.id, e.target.value)}>
+                  <option value="">Katalòg…</option>
+                  {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </Select>
+                <Input value={it.description} onChange={(e) => updateItem(it.id, { description: e.target.value, productId: "" })} placeholder="Deskripsyon" />
+                <Input type="number" value={it.qty} onChange={(e) => updateItem(it.id, { qty: e.target.value })} placeholder="Kantite" />
+                <Input type="number" step="0.01" value={it.price} onChange={(e) => updateItem(it.id, { price: e.target.value })} placeholder="Pri" />
+                <button type="button" onClick={() => removeLine(it.id)} style={{ background: "none", border: "none", color: COLORS.textFaint }}>✕</button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, paddingTop: 12, borderTop: `1px solid ${COLORS.border}` }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 14 }}>
+            <span style={{ color: COLORS.textSecondary }}>Rabè (%)</span>
+            <Input type="number" value={discountPct} onChange={(e) => setDiscountPct(e.target.value)} style={{ width: 80 }} />
+          </div>
+          <div style={{ fontSize: 14, color: COLORS.textSecondary }}>Sou total: {money(subtotal)}</div>
+          <div style={{ fontSize: 18, fontWeight: "bold", fontFamily: "Georgia, serif" }}>Total: {money(total)}</div>
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          <Button variant="ghost" onClick={onClose}>Anile</Button>
+          <Button type="submit">Anrejistre fakti</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function InvoiceReceipt({ invoice, onClose }) {
+  return (
+    <Modal onClose={onClose} title={`Fakti #${invoice.number}`}>
+      <div style={{ fontFamily: "Georgia, serif", fontSize: 18, fontWeight: "bold", marginBottom: 4 }}>S&amp;S Électro Store</div>
+      <div style={{ fontSize: 12, marginBottom: 16, color: COLORS.textFaint }}>{new Date(invoice.date).toLocaleString("fr-HT")}</div>
+      <div style={{ fontSize: 14, marginBottom: 16 }}><span style={{ color: COLORS.textSecondary }}>Kliyan: </span>{invoice.clientName}</div>
+      <table style={{ width: "100%", fontSize: 14, marginBottom: 16, borderCollapse: "collapse" }}>
+        <thead>
+          <tr style={{ borderBottom: `1px solid ${COLORS.border}`, color: COLORS.textSecondary }}>
+            <th style={{ textAlign: "left", paddingBottom: 4, fontWeight: 500 }}>Atik</th>
+            <th style={{ textAlign: "right", paddingBottom: 4, fontWeight: 500 }}>Kant.</th>
+            <th style={{ textAlign: "right", paddingBottom: 4, fontWeight: 500 }}>Pri</th>
+            <th style={{ textAlign: "right", paddingBottom: 4, fontWeight: 500 }}>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {invoice.items.map((it, idx) => (
+            <tr key={idx} style={{ borderBottom: `1px solid ${COLORS.borderSoft}` }}>
+              <td style={{ padding: "6px 0" }}>{it.description}</td>
+              <td style={{ padding: "6px 0", textAlign: "right" }}>{it.qty}</td>
+              <td style={{ padding: "6px 0", textAlign: "right" }}>{money(it.price)}</td>
+              <td style={{ padding: "6px 0", textAlign: "right" }}>{money(it.qty * it.price)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div style={{ fontSize: 14, textAlign: "right", color: COLORS.textSecondary }}>Sou total: {money(invoice.subtotal)}</div>
+      {invoice.discountPct > 0 && <div style={{ fontSize: 14, textAlign: "right", color: COLORS.textSecondary }}>Rabè: {invoice.discountPct}%</div>}
+      <div style={{ fontSize: 18, fontWeight: "bold", textAlign: "right", marginTop: 4, fontFamily: "Georgia, serif" }}>Total: {money(invoice.total)}</div>
+    </Modal>
+  );
+}
+
+// ---------- Modal ----------
+function Modal({ children, onClose, title, wide }) {
+  return (
+    <div
+      onClick={onClose}
+      style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, background: "rgba(0,0,0,0.6)", zIndex: 50 }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{ width: "100%", maxWidth: wide ? 640 : 440, borderRadius: 8, padding: 20, maxHeight: "90vh", overflowY: "auto", background: COLORS.panel, border: `1px solid ${COLORS.border}` }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
+          <h3 style={{ fontFamily: "Georgia, serif", margin: 0, fontWeight: 600 }}>{title}</h3>
+          <button onClick={onClose} style={{ background: "none", border: "none", color: COLORS.textFaint, fontSize: 18 }}>✕</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App />);
+</script>
+</body>
+</html>
